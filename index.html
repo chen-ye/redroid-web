@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090a0d" />
+    <title>Redroid Web · Tango</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="shell" class="shell" data-state="connecting">
+      <header class="bar-brand">
+        <span class="brand-name">Redroid</span>
+        <span id="deviceBadge" class="status-pill is-connecting" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="deviceBadgeText" class="status-text">Connecting…</span>
+        </span>
+      </header>
+
+      <nav class="bar-nav" aria-label="Android navigation">
+        <button class="nav-btn" type="button" data-action="back" aria-label="Back" title="Back">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+          <span class="nav-label">Back</span>
+        </button>
+        <button class="nav-btn" type="button" data-action="home" aria-label="Home" title="Home">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19v-8.5Z" />
+            <path d="M9.5 20.5v-6h5v6" />
+          </svg>
+          <span class="nav-label">Home</span>
+        </button>
+        <button class="nav-btn" type="button" data-action="recents" aria-label="Recents" title="Recents">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="5.5" y="5.5" width="13" height="13" rx="2.5" />
+          </svg>
+          <span class="nav-label">Recents</span>
+        </button>
+        <button class="nav-btn" type="button" data-action="rotate" aria-label="Rotate screen" title="Rotate screen">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="9.5" width="8.5" height="11" rx="1.75" />
+            <path d="M12 4.5a6.5 6.5 0 0 1 6.5 6.5" />
+            <path d="M16.25 9 18.5 11.25 20.75 9" />
+          </svg>
+          <span class="nav-label">Rotate</span>
+        </button>
+      </nav>
+
+      <div class="bar-tools" role="region" aria-label="Stream status and controls">
+        <div id="statsBadge" class="stats-pill" aria-label="Stream statistics" hidden>
+          <span id="statsFps">0 fps</span>
+          <span id="statsDimsWrap" class="stats-seg stats-dims" hidden>
+            <span class="stats-sep" aria-hidden="true">·</span>
+            <span id="statsDims"></span>
+          </span>
+          <span id="statsDecWrap" class="stats-seg stats-wide-only" hidden>
+            <span class="stats-sep" aria-hidden="true">·</span>
+            <span id="statsDec"></span>
+          </span>
+        </div>
+
+        <button
+          id="controlsBtn"
+          class="btn btn-controls"
+          type="button"
+          popovertarget="controlsPanel"
+          aria-controls="controlsPanel"
+          aria-expanded="false"
+          aria-label="Stream and hardware controls"
+          title="Stream and hardware controls"
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h3m4 0h9M4 12h9m4 0h3M4 17h5m4 0h7" />
+            <circle cx="9" cy="7" r="2" />
+            <circle cx="15" cy="12" r="2" />
+            <circle cx="11" cy="17" r="2" />
+          </svg>
+          <span class="btn-label">Controls</span>
+        </button>
+      </div>
+
+      <main id="stage" class="stage">
+        <div id="bezel" class="bezel is-framed" hidden>
+          <div
+            id="canvasHost"
+            class="canvas-host"
+            tabindex="0"
+            role="application"
+            aria-label="Android device screen"
+          ></div>
+          <div class="hw-side" aria-label="Hardware side buttons">
+            <button
+              class="hw-key vol"
+              type="button"
+              data-action="vol_up"
+              aria-label="Volume up"
+              title="Volume up"
+            ></button>
+            <button
+              class="hw-key vol"
+              type="button"
+              data-action="vol_down"
+              aria-label="Volume down"
+              title="Volume down"
+            ></button>
+            <button
+              class="hw-key power"
+              type="button"
+              data-action="power"
+              aria-label="Power"
+              title="Power"
+            ></button>
+          </div>
+        </div>
+
+        <div id="overlay" class="stage-state" role="status" aria-live="polite">
+          <div id="stageStateCard" class="state-card is-connecting">
+            <div class="state-head">
+              <span class="state-indicator" aria-hidden="true">
+                <svg id="stateConnectIcon" class="icon state-connect-icon" viewBox="0 0 24 24">
+                  <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+                  <path d="M10.5 18h3" />
+                </svg>
+                <svg id="stateAlertIcon" class="icon state-alert-icon" viewBox="0 0 24 24" hidden>
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 8v4.5M12 16h.01" />
+                </svg>
+              </span>
+              <h1 id="stateTitle" class="state-title">Connecting to Redroid…</h1>
+            </div>
+            <p id="stateDetail" class="state-detail">Opening video stream</p>
+            <div id="stateActions" class="state-actions" hidden>
+              <button id="stageReconnectBtn" class="btn btn-primary" type="button">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 11a8 8 0 0 0-14.9-3" />
+                  <path d="M5 4v4h4" />
+                  <path d="M4 13a8 8 0 0 0 14.9 3" />
+                  <path d="M19 20v-4h-4" />
+                </svg>
+                <span>Reconnect</span>
+              </button>
+              <button
+                class="btn"
+                type="button"
+                popovertarget="controlsPanel"
+              >
+                <span>Controls</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+      </main>
+    </div>
+
+    <div
+      id="controlsPanel"
+      popover="auto"
+      class="controls-panel"
+      role="region"
+      aria-label="Stream and hardware controls"
+    >
+      <div class="panel-header">
+        <div class="panel-identity">
+          <span id="panelDeviceName" class="panel-title">Redroid</span>
+          <span id="panelStreamMeta" class="panel-meta">Connecting…</span>
+        </div>
+        <button
+          id="closePanelBtn"
+          class="icon-close"
+          type="button"
+          popovertarget="controlsPanel"
+          popovertargetaction="hide"
+          aria-label="Close controls"
+          title="Close controls"
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <section class="panel-section" aria-label="Stream settings">
+        <h2 class="section-title">Stream</h2>
+        <div class="field-stack">
+          <label class="field" for="decoderSelect">
+            <span class="field-label">Decoder</span>
+            <span class="select-wrap">
+              <select id="decoderSelect" class="select">
+                <option value="auto">Auto</option>
+                <option value="webcodecs">WebCodecs</option>
+                <option value="tinyh264">TinyH264</option>
+              </select>
+              <svg class="icon select-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </span>
+          </label>
+          <label class="field" for="qualitySelect">
+            <span class="field-label">Quality</span>
+            <span class="select-wrap">
+              <select id="qualitySelect" class="select">
+                <option value="full">1:1 Full (30 fps)</option>
+                <option value="balanced" selected>1:2 Balanced (1280px)</option>
+                <option value="fast">1:3 Fast (720px)</option>
+              </select>
+              <svg class="icon select-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <section class="panel-section" aria-label="Hardware keys">
+        <h2 class="section-title">Hardware</h2>
+        <div class="action-grid action-grid-3">
+          <button class="btn panel-btn" type="button" data-action="vol_down" title="Volume down">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+              <path d="M15.5 12h4.5" />
+            </svg>
+            <span>Vol-</span>
+          </button>
+          <button class="btn panel-btn" type="button" data-action="vol_up" title="Volume up">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+              <path d="M17.5 9.5v5M15 12h5" />
+            </svg>
+            <span>Vol+</span>
+          </button>
+          <button class="btn panel-btn" type="button" data-action="power" title="Power">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v8" />
+              <path d="M17.66 6.34a8 8 0 1 1-11.32 0" />
+            </svg>
+            <span>Power</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="panel-section" aria-label="Display and session actions">
+        <h2 class="section-title">Session</h2>
+        <div class="action-grid action-grid-2">
+          <button
+            id="frameBtn"
+            class="btn panel-btn active"
+            type="button"
+            aria-pressed="true"
+            title="Toggle device frame"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+              <path d="M10.5 18h3" />
+            </svg>
+            <span id="frameBtnLabel">Frame: On</span>
+          </button>
+          <button id="shotBtn" class="btn panel-btn" type="button" title="Save screenshot as PNG">
+            <svg id="shotIconCam" class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 8.5A2 2 0 0 1 6 6.5h2l1.4-2h5.2l1.4 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9Z" />
+              <circle cx="12" cy="13" r="3" />
+            </svg>
+            <svg id="shotIconOk" class="icon" viewBox="0 0 24 24" aria-hidden="true" hidden>
+              <path d="M5 12.5 9.5 17 19 7.5" />
+            </svg>
+            <span id="shotBtnLabel">Screenshot</span>
+          </button>
+        </div>
+        <button id="reconnectBtn" class="btn panel-btn panel-btn-full" type="button" title="Reconnect stream">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 11a8 8 0 0 0-14.9-3" />
+            <path d="M5 4v4h4" />
+            <path d="M4 13a8 8 0 0 0 14.9 3" />
+            <path d="M19 20v-4h-4" />
+          </svg>
+          <span>Reconnect stream</span>
+        </button>
+      </section>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
