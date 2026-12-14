@@ -93,6 +93,8 @@ body {
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   overflow-wrap: break-word;
   scrollbar-color: var(--border-strong) var(--surface);
 }
@@ -111,6 +113,22 @@ button,
 select {
   font: inherit;
   color: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.bar-brand,
+.bar-nav,
+.bar-tools,
+.bezel,
+.canvas-host {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 [hidden] {
@@ -342,7 +360,8 @@ select {
   }
 }
 
-.btn:not(:disabled):active {
+.btn:not(:disabled):active,
+.btn:not(:disabled).is-pressed {
   background: var(--control-active);
 }
 
@@ -441,7 +460,8 @@ select {
   }
 }
 
-.nav-btn:not(:disabled):active {
+.nav-btn:not(:disabled):active,
+.nav-btn:not(:disabled).is-pressed {
   background: var(--control-hover);
   border-color: var(--border-strong);
 }
@@ -476,6 +496,7 @@ select {
   max-inline-size: 100%;
   max-block-size: 100%;
   border-radius: var(--screen-radius);
+  touch-action: none;
   transition: padding 150ms var(--ease-out), border-radius 150ms var(--ease-out);
 }
 
@@ -502,6 +523,7 @@ select {
   max-inline-size: 100%;
   max-block-size: 100%;
   border-radius: var(--screen-radius);
+  touch-action: none;
 }
 
 .canvas-host:focus-visible {
@@ -519,7 +541,10 @@ select {
   background: #040507;
   cursor: pointer;
   touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @supports (width: 100cqi) {
@@ -595,7 +620,8 @@ select {
   }
 }
 
-.hw-key:not(:disabled):active::before {
+.hw-key:not(:disabled):active::before,
+.hw-key:not(:disabled).is-pressed::before {
   background: var(--accent-fg);
 }
 

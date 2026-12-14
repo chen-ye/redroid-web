@@ -415,17 +415,46 @@ function sendControl(msg: Record<string, unknown>): void {
   }
 }
 
-function mapPoint(ev: PointerEvent | WheelEvent): { x: number; y: number } | null {
+function mapClientPoint(clientX: number, clientY: number): { x: number; y: number } | null {
   if (!canvasEl || videoWidth <= 0 || videoHeight <= 0) return null;
   const rect = canvasEl.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return null;
-  const x = Math.max(0, Math.min(videoWidth - 1, Math.round(((ev.clientX - rect.left) / rect.width) * videoWidth)));
-  const y = Math.max(0, Math.min(videoHeight - 1, Math.round(((ev.clientY - rect.top) / rect.height) * videoHeight)));
+  const x = Math.max(0, Math.min(videoWidth - 1, Math.round(((clientX - rect.left) / rect.width) * videoWidth)));
+  const y = Math.max(0, Math.min(videoHeight - 1, Math.round(((clientY - rect.top) / rect.height) * videoHeight)));
   return { x, y };
 }
 
+const supportsTouchEvents = typeof TouchEvent !== "undefined" || "ontouchstart" in window;
 const pressedKeys = new Set<number>();
 const activePointers = new Map<number, { pointerIdArg: string; x: number; y: number }>();
+const activeTouches = new Map<number, { slot: number; pointerIdArg: string; x: number; y: number }>();
+
+const ACTION_KEY_MAP: Record<string, number> = {
+  back: AndroidKeyCode.AndroidBack,
+  home: AndroidKeyCode.AndroidHome,
+  recents: AndroidKeyCode.AndroidAppSwitch,
+  power: AndroidKeyCode.Power,
+  vol_up: AndroidKeyCode.VolumeUp,
+  vol_down: AndroidKeyCode.VolumeDown,
+};
+
+const activeActionButtons = new Map<HTMLButtonElement, { keyCode: number; mode: "touch" | "pointer"; id: number }>();
+
+function allocateTouchSlot(): number {
+  const used = new Set<number>();
+  for (const active of activeTouches.values()) {
+    used.add(active.slot);
+  }
+  let slot = 0;
+  while (used.has(slot)) {
+    slot += 1;
+  }
+  return slot;
+}
+
+function isTouchHandledPointer(ev: PointerEvent): boolean {
+  return ev.pointerType === "touch" && ev.isTrusted && supportsTouchEvents;
+}
 
 function releasePressedKeys(): void {
   if (pressedKeys.size === 0) return;
@@ -440,8 +469,21 @@ function releasePressedKeys(): void {
   pressedKeys.clear();
 }
 
+function releaseActionButtons(): void {
+  if (activeActionButtons.size === 0) return;
+  for (const [btn, active] of activeActionButtons) {
+    btn.classList.remove("is-pressed");
+    sendControl({
+      type: "key",
+      action: AndroidKeyEventAction.Up,
+      keyCode: active.keyCode,
+      metaState: AndroidKeyEventMeta.None,
+    });
+  }
+  activeActionButtons.clear();
+}
+
 function releaseActivePointers(): void {
-  if (activePointers.size === 0) return;
   for (const [pointerId, active] of activePointers) {
     if (canvasEl?.hasPointerCapture(pointerId)) {
       try {
@@ -466,10 +508,29 @@ function releaseActivePointers(): void {
     }
   }
   activePointers.clear();
+
+  for (const active of activeTouches.values()) {
+    if (videoWidth > 0 && videoHeight > 0) {
+      sendControl({
+        type: "touch",
+        action: AndroidMotionEventAction.Cancel,
+        pointerId: active.pointerIdArg,
+        x: Math.min(active.x, videoWidth - 1),
+        y: Math.min(active.y, videoHeight - 1),
+        videoWidth,
+        videoHeight,
+        pressure: 0,
+        actionButton: AndroidMotionEventButton.Primary,
+        buttons: 0,
+      });
+    }
+  }
+  activeTouches.clear();
 }
 
 function releaseAllInputs(): void {
   releasePressedKeys();
+  releaseActionButtons();
   releaseActivePointers();
 }
 
@@ -478,10 +539,124 @@ function attachInputListeners(canvas: HTMLCanvasElement): void {
     ev.preventDefault();
   });
 
+  const suppressGesture = (ev: Event) => {
+    ev.preventDefault();
+  };
+  canvas.addEventListener("gesturestart", suppressGesture, { passive: false });
+  canvas.addEventListener("gesturechange", suppressGesture, { passive: false });
+
+  canvas.addEventListener(
+    "touchstart",
+    (ev) => {
+      ev.preventDefault();
+      for (const touch of Array.from(ev.changedTouches)) {
+        const pt = mapClientPoint(touch.clientX, touch.clientY);
+        if (!pt) continue;
+        const existing = activeTouches.get(touch.identifier);
+        const slot = existing?.slot ?? allocateTouchSlot();
+        const pointerIdArg = String(slot);
+        activeTouches.set(touch.identifier, { slot, pointerIdArg, x: pt.x, y: pt.y });
+        sendControl({
+          type: "touch",
+          action: AndroidMotionEventAction.Down,
+          pointerId: pointerIdArg,
+          x: pt.x,
+          y: pt.y,
+          videoWidth,
+          videoHeight,
+          pressure: 1,
+          actionButton: AndroidMotionEventButton.Primary,
+          buttons: AndroidMotionEventButton.Primary,
+        });
+      }
+      if (document.activeElement !== canvasHost) {
+        canvasHost.focus({ preventScroll: true });
+      }
+    },
+    { passive: false },
+  );
+
+  canvas.addEventListener(
+    "touchmove",
+    (ev) => {
+      ev.preventDefault();
+      for (const touch of Array.from(ev.changedTouches)) {
+        const active = activeTouches.get(touch.identifier);
+        if (!active) continue;
+        const pt = mapClientPoint(touch.clientX, touch.clientY);
+        if (!pt || (pt.x === active.x && pt.y === active.y)) continue;
+        active.x = pt.x;
+        active.y = pt.y;
+        sendControl({
+          type: "touch",
+          action: AndroidMotionEventAction.Move,
+          pointerId: active.pointerIdArg,
+          x: pt.x,
+          y: pt.y,
+          videoWidth,
+          videoHeight,
+          pressure: 1,
+          actionButton: 0,
+          buttons: AndroidMotionEventButton.Primary,
+        });
+      }
+    },
+    { passive: false },
+  );
+
+  const endTouch = (ev: TouchEvent, action: number) => {
+    ev.preventDefault();
+    for (const touch of Array.from(ev.changedTouches)) {
+      const active = activeTouches.get(touch.identifier);
+      if (!active) continue;
+      activeTouches.delete(touch.identifier);
+      const pt = mapClientPoint(touch.clientX, touch.clientY) ?? { x: active.x, y: active.y };
+      if (videoWidth <= 0 || videoHeight <= 0) continue;
+      sendControl({
+        type: "touch",
+        action,
+        pointerId: active.pointerIdArg,
+        x: Math.min(pt.x, videoWidth - 1),
+        y: Math.min(pt.y, videoHeight - 1),
+        videoWidth,
+        videoHeight,
+        pressure: 0,
+        actionButton: AndroidMotionEventButton.Primary,
+        buttons: 0,
+      });
+    }
+    if (ev.touches.length === 0 && activeTouches.size > 0) {
+      for (const active of activeTouches.values()) {
+        if (videoWidth > 0 && videoHeight > 0) {
+          sendControl({
+            type: "touch",
+            action: AndroidMotionEventAction.Cancel,
+            pointerId: active.pointerIdArg,
+            x: Math.min(active.x, videoWidth - 1),
+            y: Math.min(active.y, videoHeight - 1),
+            videoWidth,
+            videoHeight,
+            pressure: 0,
+            actionButton: AndroidMotionEventButton.Primary,
+            buttons: 0,
+          });
+        }
+      }
+      activeTouches.clear();
+    }
+  };
+
+  canvas.addEventListener("touchend", (ev) => endTouch(ev, AndroidMotionEventAction.Up), { passive: false });
+  canvas.addEventListener("touchcancel", (ev) => endTouch(ev, AndroidMotionEventAction.Cancel), { passive: false });
+
   canvas.addEventListener("pointerdown", (ev) => {
-    canvasHost.focus({ preventScroll: true });
+    if (isTouchHandledPointer(ev)) return;
+    ev.preventDefault();
+    if (document.activeElement !== canvasHost) {
+      canvasHost.focus({ preventScroll: true });
+    }
     if (ev.button !== 0 && ev.pointerType === "mouse") return;
-    const pt = mapPoint(ev);
+    const pt = mapClientPoint(ev.clientX, ev.clientY);
     if (!pt) return;
     const pointerIdArg = ev.pointerType === "mouse" ? String(ScrcpyPointerId.Finger) : String(ev.pointerId);
     try {
@@ -505,10 +680,11 @@ function attachInputListeners(canvas: HTMLCanvasElement): void {
   });
 
   canvas.addEventListener("pointermove", (ev) => {
+    if (isTouchHandledPointer(ev)) return;
     const active = activePointers.get(ev.pointerId);
     if (!active) return;
-    const pt = mapPoint(ev);
-    if (!pt) return;
+    const pt = mapClientPoint(ev.clientX, ev.clientY);
+    if (!pt || (pt.x === active.x && pt.y === active.y)) return;
     active.x = pt.x;
     active.y = pt.y;
     sendControl({
@@ -526,6 +702,7 @@ function attachInputListeners(canvas: HTMLCanvasElement): void {
   });
 
   const endPointer = (ev: PointerEvent, action: number) => {
+    if (isTouchHandledPointer(ev)) return;
     const active = activePointers.get(ev.pointerId);
     if (!active) return;
     activePointers.delete(ev.pointerId);
@@ -536,7 +713,7 @@ function attachInputListeners(canvas: HTMLCanvasElement): void {
         // ignore
       }
     }
-    const pt = mapPoint(ev) ?? { x: active.x, y: active.y };
+    const pt = mapClientPoint(ev.clientX, ev.clientY) ?? { x: active.x, y: active.y };
     if (videoWidth <= 0 || videoHeight <= 0) return;
     sendControl({
       type: "touch",
@@ -559,7 +736,7 @@ function attachInputListeners(canvas: HTMLCanvasElement): void {
     "wheel",
     (ev) => {
       ev.preventDefault();
-      const pt = mapPoint(ev);
+      const pt = mapClientPoint(ev.clientX, ev.clientY);
       if (!pt) return;
       sendControl({
         type: "scroll",
@@ -760,9 +937,150 @@ function connect(): void {
   });
 }
 
+const suppressedActionClicks = new WeakSet<HTMLButtonElement>();
+
+function isClientPointInside(el: Element, clientX: number, clientY: number): boolean {
+  const rect = el.getBoundingClientRect();
+  return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+}
+
 actionButtons.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    sendControl({ type: "action", name: btn.dataset.action });
+  const name = btn.dataset.action ?? "";
+  const keyCode = ACTION_KEY_MAP[name];
+
+  if (keyCode !== undefined) {
+    const pressKey = (mode: "touch" | "pointer", id: number) => {
+      if (btn.disabled || activeActionButtons.has(btn)) return;
+      activeActionButtons.set(btn, { keyCode, mode, id });
+      btn.classList.add("is-pressed");
+      sendControl({
+        type: "key",
+        action: AndroidKeyEventAction.Down,
+        keyCode,
+        repeat: 0,
+        metaState: AndroidKeyEventMeta.None,
+      });
+    };
+
+    const releaseKey = (mode: "touch" | "pointer", id: number) => {
+      const active = activeActionButtons.get(btn);
+      if (!active || active.mode !== mode || active.id !== id) return;
+      activeActionButtons.delete(btn);
+      btn.classList.remove("is-pressed");
+      sendControl({
+        type: "key",
+        action: AndroidKeyEventAction.Up,
+        keyCode: active.keyCode,
+        metaState: AndroidKeyEventMeta.None,
+      });
+    };
+
+    btn.addEventListener(
+      "touchstart",
+      (ev) => {
+        if (btn.disabled) return;
+        ev.preventDefault();
+        const touch = ev.changedTouches[0];
+        if (!touch) return;
+        suppressedActionClicks.add(btn);
+        pressKey("touch", touch.identifier);
+      },
+      { passive: false },
+    );
+
+    const onTouchEnd = (ev: TouchEvent) => {
+      ev.preventDefault();
+      for (const touch of Array.from(ev.changedTouches)) {
+        releaseKey("touch", touch.identifier);
+      }
+      window.setTimeout(() => suppressedActionClicks.delete(btn), 350);
+    };
+    btn.addEventListener("touchend", onTouchEnd, { passive: false });
+    btn.addEventListener("touchcancel", onTouchEnd, { passive: false });
+
+    btn.addEventListener("pointerdown", (ev) => {
+      if (btn.disabled || isTouchHandledPointer(ev) || (ev.button !== 0 && ev.pointerType === "mouse")) return;
+      suppressedActionClicks.add(btn);
+      try {
+        btn.setPointerCapture(ev.pointerId);
+      } catch {
+        // ignore
+      }
+      pressKey("pointer", ev.pointerId);
+    });
+
+    const onPointerEnd = (ev: PointerEvent) => {
+      if (isTouchHandledPointer(ev)) return;
+      if (btn.hasPointerCapture(ev.pointerId)) {
+        try {
+          btn.releasePointerCapture(ev.pointerId);
+        } catch {
+          // ignore
+        }
+      }
+      releaseKey("pointer", ev.pointerId);
+      window.setTimeout(() => suppressedActionClicks.delete(btn), 350);
+    };
+    btn.addEventListener("pointerup", onPointerEnd);
+    btn.addEventListener("pointercancel", onPointerEnd);
+
+    btn.addEventListener("click", (ev) => {
+      if (suppressedActionClicks.has(btn)) {
+        suppressedActionClicks.delete(btn);
+        if (ev.detail !== 0) return;
+      }
+      sendControl({ type: "action", name });
+    });
+    return;
+  }
+
+  let activeRotateTouchId: number | null = null;
+  btn.addEventListener(
+    "touchstart",
+    (ev) => {
+      if (btn.disabled) return;
+      ev.preventDefault();
+      const touch = ev.changedTouches[0];
+      if (!touch) return;
+      activeRotateTouchId = touch.identifier;
+      btn.classList.add("is-pressed");
+    },
+    { passive: false },
+  );
+
+  btn.addEventListener(
+    "touchend",
+    (ev) => {
+      ev.preventDefault();
+      btn.classList.remove("is-pressed");
+      const touch = Array.from(ev.changedTouches).find((t) => t.identifier === activeRotateTouchId);
+      activeRotateTouchId = null;
+      if (!touch || btn.disabled) return;
+      suppressedActionClicks.add(btn);
+      if (isClientPointInside(btn, touch.clientX, touch.clientY)) {
+        sendControl({ type: "action", name });
+      }
+      window.setTimeout(() => suppressedActionClicks.delete(btn), 350);
+    },
+    { passive: false },
+  );
+
+  btn.addEventListener(
+    "touchcancel",
+    (ev) => {
+      ev.preventDefault();
+      activeRotateTouchId = null;
+      btn.classList.remove("is-pressed");
+    },
+    { passive: false },
+  );
+
+  btn.addEventListener("click", (ev) => {
+    if (suppressedActionClicks.has(btn)) {
+      suppressedActionClicks.delete(btn);
+      if (ev.detail !== 0) return;
+    }
+    sendControl({ type: "action", name });
   });
 });
 
