@@ -569,9 +569,6 @@ function attachInputListeners(canvas: HTMLCanvasElement): void {
           buttons: AndroidMotionEventButton.Primary,
         });
       }
-      if (document.activeElement !== canvasHost) {
-        canvasHost.focus({ preventScroll: true });
-      }
     },
     { passive: false },
   );
@@ -652,7 +649,7 @@ function attachInputListeners(canvas: HTMLCanvasElement): void {
   canvas.addEventListener("pointerdown", (ev) => {
     if (isTouchHandledPointer(ev)) return;
     ev.preventDefault();
-    if (document.activeElement !== canvasHost) {
+    if (ev.pointerType !== "touch" && document.activeElement !== canvasHost) {
       canvasHost.focus({ preventScroll: true });
     }
     if (ev.button !== 0 && ev.pointerType === "mouse") return;
